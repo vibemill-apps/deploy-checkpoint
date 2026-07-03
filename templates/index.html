@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeployRollback - Deployment Checklist</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 DeployRollback</h1>
+            <p class="subtitle">Collaborative deployment checklist with infrastructure rollback history</p>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages">
+            {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <section class="new-deployment">
+            <h2>New Deployment</h2>
+            <form action="{{ url_for('create_deployment') }}" method="post">
+                <div class="form-row">
+                    <input type="text" name="title" placeholder="Deployment title (e.g. v2.3.1 to prod)" required>
+                    <input type="text" name="team" placeholder="Team name">
+                    <input type="text" name="git_commit" placeholder="Git commit hash (optional)">
+                    <button type="submit" class="btn-primary">Create</button>
+                </div>
+            </form>
+        </section>
+
+        <main>
+            {% if deployments %}
+            {% for deployment in deployments %}
+            <div class="deployment-card">
+                <div class="deployment-header">
+                    <div class="deployment-title">
+                        <h3>{{ deployment.title }}</h3>
+                        <span class="badge status-{{ deployment.status }}">{{ deployment.status }}</span>
+                        <span class="team-badge">{{ deployment.team }}</span>
+                        {% if deployment.git_commit %}
+                        <code class="commit-hash">{{ deployment.git_commit[:8] }}</code>
+                        {% endif %}
+                    </div>
+                    <div class="deployment-meta">
+                        <span class="created-at">Created {{ deployment.created_at.strftime('%b %d, %Y %H:%M') }}</span>
+                        <form action="{{ url_for('create_snapshot', deployment_id=deployment.id) }}" method="post" style="display:inline;">
+                            <button type="submit" class="btn-snapshot" title="Snapshot current state">📸 Snapshot</button>
+                        </form>
+                        <form action="{{ url_for('delete_deployment', id=deployment.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Delete this deployment and all steps?')">
+                            <button type="submit" class="btn-delete">🗑️ Delete</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="steps-section">
+                    <h4>Steps</h4>
+                    {% if deployment.steps.count() > 0 %}
+                    <ul class="step-list">
+                        {% for step in deployment.steps.order_by(Step.order) %}
+                        <li class="step-item {% if step.is_complete %}complete{% endif %}">
+                            <div class="step-info">
+                                <span class="step-order">{{ step.order }}.</span>
+                                <span class="step-description">{{ step.description }}</span>
+                                <span class="step-owner">👤 {{ step.owner }}</span>
+                            </div>
+                            <div class="step-actions">
+                                <form action="{{ url_for('toggle_step', id=step.id) }}" method="post" style="display:inline;">
+                                    <button type="submit" class="btn-toggle">
+                                        {% if step.is_complete %}↩️ Undo{% else %}✅ Done{% endif %}
+                                    </button>
+                                </form>
+                                <form action="{{ url_for('delete_step', id=step.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Delete this step?')">
+                                    <button type="submit" class="btn-delete-sm">✕</button>
+                                </form>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="no-steps">No steps yet. Add the first step below.</p>
+                    {% endif %}
+
+                    <form action="{{ url_for('add_step', deployment_id=deployment.id) }}" method="post" class="add-step-form">
+                        <input type="text" name="description" placeholder="Step description" required>
+                        <input type="text" name="owner" placeholder="Owner (e.g. @alice)">
+                        <button type="submit" class="btn-add">+ Add Step</button>
+                    </form>
+                </div>
+
+                {% if deployment.snapshots.count() > 0 %}
+                <div class="snapshots-section">
+                    <h4>📁 Snapshots</h4>
+                    <ul class="snapshot-list">
+                        {% for snapshot in deployment.snapshots.order_by(created_at.desc()) %}
+                        <li class="snapshot-item">
+                            <span class="snapshot-time">{{ snapshot.created_at.strftime('%b %d, %H:%M') }}</span>
+                            <form action="{{ url_for('rollback_to_snapshot', deployment_id=deployment.id, snapshot_id=snapshot.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Rollback to this snapshot? This will replace all current steps.')">
+                                <button type="submit" class="btn-rollback">⏪ Rollback</button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty-state">
+                <p>No deployments yet. Create one to get started!</p>
+            </div>
+            {% endif %}
+        </main>
+
+        <footer>
+            <p>Built for teams that ship infrastructure changes. Snapshots preserve step state for rollback.</p>
+        </footer>
+    </div>
+</body>
+</html>
+<!-- tweak -->
